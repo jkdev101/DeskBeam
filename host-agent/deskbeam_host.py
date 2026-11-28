@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import mss
-from PIL import Image
+from PIL import Image, ImageGrab
 from pynput import keyboard, mouse
 import pyperclip
 import websockets
@@ -308,6 +308,7 @@ class DeskBeamHostAgent:
             caller_name = msg.get("callerName", "Unknown")
             caller_id = msg.get("callerId", "---------")
             caller_platform = msg.get("callerPlatform", "unknown")
+            print(f"[DeskBeam] Incoming connection from {caller_name} ({caller_id}, {caller_platform})…")
 
             if self.auto_accept:
                 accepted = True
@@ -382,26 +383,41 @@ class DeskBeamHostAgent:
             while not self._stop_stream.is_set():
                 t0 = time.monotonic()
                 prof = QUALITY_PROFILES[self.quality_profile]
-                shot = sct.grab(raw_mon)
+                try:
+                    try:
+                        shot = sct.grab(raw_mon)
+                        img = Image.frombytes("RGB", shot.size, shot.rgb)
+                    except Exception:
+                        bbox = (
+                            self.monitor_geom.left,
+                            self.monitor_geom.top,
+                            self.monitor_geom.left + self.monitor_geom.width,
+                            self.monitor_geom.top + self.monitor_geom.height,
+                        )
+                        img = ImageGrab.grab(bbox=bbox, all_screens=True).convert("RGB")
 
-                img = Image.frombytes("RGB", shot.size, shot.rgb)
-                scale = prof["scale"]
-                if scale < 1.0:
-                    new_w = max(320, int(img.width * scale))
-                    new_h = max(180, int(img.height * scale))
-                    img = img.resize((new_w, new_h), Image.Resampling.BILINEAR)
+                    scale = prof["scale"]
+                    if scale < 1.0:
+                        new_w = max(320, int(img.width * scale))
+                        new_h = max(180, int(img.height * scale))
+                        img = img.resize((new_w, new_h), Image.Resampling.BILINEAR)
 
-                # Skip identical idle frames unless 1.5s elapsed (keepalive frame)
-                thumb = img.resize((64, 36), Image.Resampling.NEAREST).tobytes()
-                digest = hashlib.blake2b(thumb, digest_size=16).digest()
-                now = time.monotonic()
-                if digest != last_digest or (now - last_sent_at) >= 1.5:
-                    buf = io.BytesIO()
-                    img.save(buf, format="JPEG", quality=prof["jpeg_quality"], optimize=False)
-                    packet = build_binary_frame_packet(session_id, buf.getvalue())
-                    await ws.send(packet)
-                    last_digest = digest
-                    last_sent_at = now
+                    # Skip identical idle frames unless 1.5s elapsed (keepalive frame)
+                    thumb = img.resize((64, 36), Image.Resampling.NEAREST).tobytes()
+                    digest = hashlib.blake2b(thumb, digest_size=16).digest()
+                    now = time.monotonic()
+                    if digest != last_digest or (now - last_sent_at) >= 1.5:
+                        buf = io.BytesIO()
+                        img.save(buf, format="JPEG", quality=prof["jpeg_quality"], optimize=False)
+                        packet = build_binary_frame_packet(session_id, buf.getvalue())
+                        await ws.send(packet)
+                        last_digest = digest
+                        last_sent_at = now
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    print(f"[DeskBeam] Frame capture/send error: {exc}", file=sys.stderr)
+                    await asyncio.sleep(0.5)
 
                 elapsed = time.monotonic() - t0
                 delay = max(0.005, (1.0 / prof["fps"]) - elapsed)

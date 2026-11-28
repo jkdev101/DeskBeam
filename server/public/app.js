@@ -96,6 +96,7 @@
   function connectSignaling() {
     ws = new WebSocket(WS_URL);
     ws.binaryType = 'arraybuffer';
+    let heartbeatTimer = null;
 
     ws.addEventListener('open', () => {
       els.connectionPill.textContent = 'Relay Online';
@@ -107,6 +108,11 @@
         platform: 'web',
         capabilities: { viewScreen: false, remoteControl: false, clipboard: true },
       }));
+      heartbeatTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'heartbeat' }));
+        }
+      }, 20000);
     });
 
     ws.addEventListener('message', (event) => {
@@ -119,6 +125,7 @@
     });
 
     ws.addEventListener('close', () => {
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
       els.connectionPill.textContent = 'Reconnecting…';
       els.connectionPill.className = 'pill pill-offline';
       setTimeout(connectSignaling, 2000);
