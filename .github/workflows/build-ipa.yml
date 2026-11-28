@@ -1,0 +1,99 @@
+name: Test, Build & Release iPad .ipa
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-server-and-agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install & Test Relay Server
+        working-directory: server
+        run: |
+          npm ci
+          npm test
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Host Agent Dependencies & Test
+        working-directory: host-agent
+        run: |
+          pip install -r requirements.txt
+          python -m unittest discover -s tests -v
+
+  build-ipa:
+    needs: test-server-and-agent
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: ios-app
+        run: xcodegen generate
+
+      - name: Build Unsigned .app (Release, Generic iOS Device)
+        working-directory: ios-app
+        run: |
+          xcodebuild \
+            -project DeskBeam.xcodeproj \
+            -scheme DeskBeam \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            clean build
+
+      - name: Package Unsigned .ipa
+        working-directory: ios-app
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/DeskBeam.app dist/Payload/
+          cd dist
+          zip -r -y DeskBeam.ipa Payload
+          ls -lh DeskBeam.ipa
+
+      - name: Upload DeskBeam.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeskBeam-iPadOS-ipa
+          path: ios-app/dist/DeskBeam.ipa
+          retention-days: 90
+
+      - name: Publish GitHub Release with DeskBeam.ipa
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: DeskBeam iPadOS (.ipa)
+          body: |
+            Automated build of **DeskBeam** for iPadOS (`DeskBeam.ipa`).
+
+            ### How to Install on iPad (Free)
+            1. Download `DeskBeam.ipa` below.
+            2. Install on your iPad using **Sideloadly** (Windows/macOS) or **AltStore** (free Apple ID, no jailbreak required).
+            3. On your iPad: **Settings → General → VPN & Device Management → Trust** your Apple ID.
+            4. Open **DeskBeam** → tap **Relay Settings** (⚙️) → enter your relay server URL.
+          files: ios-app/dist/DeskBeam.ipa
+          prerelease: false
+          make_latest: true
