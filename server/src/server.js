@@ -112,10 +112,11 @@ export function createDeskBeamServer(options = {}) {
     // Serve static PWA / Web Viewer files
     let relPath = reqUrl.pathname === '/' ? 'index.html' : reqUrl.pathname.replace(/^\/+/, '');
     const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
-    let filePath = path.join(publicDir, safePath);
+    const resolvedPublic = path.resolve(publicDir);
+    let filePath = path.resolve(publicDir, safePath);
 
-    if (!filePath.startsWith(path.resolve(publicDir)) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-      filePath = path.join(publicDir, 'index.html');
+    if (!filePath.startsWith(resolvedPublic + path.sep) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(resolvedPublic, 'index.html');
     }
 
     if (!fs.existsSync(filePath)) {
@@ -354,8 +355,8 @@ export function createDeskBeamServer(options = {}) {
   function handleSessionResponse(ws, msg) {
     const responderId = ws._deskId;
     const session = sessions.get(msg.sessionId);
-    if (!session || session.targetId !== responderId) {
-      sendJson(ws, { type: 'error', code: 'SESSION_NOT_FOUND', message: 'Session not found.' });
+    if (!session || session.targetId !== responderId || session.status !== 'pending') {
+      sendJson(ws, { type: 'error', code: 'SESSION_NOT_FOUND', message: 'Pending session not found.' });
       return;
     }
 

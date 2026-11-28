@@ -380,7 +380,7 @@ class DeskBeamHostAgent:
         last_sent_at = 0.0
 
         with mss.mss() as sct:
-            mon_idx = min(self.monitor_index, len(sct.monitors) - 1)
+            mon_idx = max(0, min(self.monitor_index, len(sct.monitors) - 1))
             raw_mon = sct.monitors[mon_idx]
             self.monitor_geom = MonitorGeometry(
                 left=int(raw_mon["left"]),
@@ -403,7 +403,10 @@ class DeskBeamHostAgent:
                             self.monitor_geom.left + self.monitor_geom.width,
                             self.monitor_geom.top + self.monitor_geom.height,
                         )
-                        img = ImageGrab.grab(bbox=bbox, all_screens=True).convert("RGB")
+                        if platform.system() == "Windows":
+                            img = ImageGrab.grab(bbox=bbox, all_screens=True).convert("RGB")
+                        else:
+                            img = ImageGrab.grab(bbox=bbox).convert("RGB")
 
                     scale = prof["scale"]
                     if scale < 1.0:

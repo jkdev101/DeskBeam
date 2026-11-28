@@ -163,10 +163,12 @@ struct RemoteCanvasRepresentable: UIViewRepresentable {
         uiView.imageView.image = image
         uiView.touchMode = touchMode
         uiView.onEvent = onEvent
-        if showKeyboard && !uiView.isFirstResponder {
-            uiView.becomeFirstResponder()
-        } else if !showKeyboard && uiView.isFirstResponder {
-            uiView.resignFirstResponder()
+        DispatchQueue.main.async {
+            if showKeyboard && !uiView.isFirstResponder {
+                uiView.becomeFirstResponder()
+            } else if !showKeyboard && uiView.isFirstResponder {
+                uiView.resignFirstResponder()
+            }
         }
     }
 }

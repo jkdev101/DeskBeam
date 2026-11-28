@@ -257,6 +257,7 @@ final class DeskBeamClient: ObservableObject {
             activeSession = session
             statusMessage = nil
             recordSavedPeer(deskId: targetId, deviceName: targetName, platform: targetPlatform)
+            setQualityProfile(qualityProfile)
 
         case "session-started":
             // We are the target (someone connected to us) — enter view-only session

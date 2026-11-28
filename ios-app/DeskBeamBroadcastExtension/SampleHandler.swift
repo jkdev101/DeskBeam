@@ -8,6 +8,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private let urlSession = URLSession(configuration: .default)
 
+    private let stateLock = NSLock()
     private var webSocketTask: URLSessionWebSocketTask?
     private var activeSessionIds = Set<String>()
     private var lastFrameSentAt = CFTimeInterval(0)
@@ -48,29 +49,41 @@ final class SampleHandler: RPBroadcastSampleHandler {
     override func broadcastFinished() {
         let store = SharedSettingsStore.shared
         store.isBroadcasting = false
-        for sid in activeSessionIds {
+        stateLock.lock()
+        let sessionsToEnd = activeSessionIds
+        activeSessionIds.removeAll()
+        stateLock.unlock()
+        for sid in sessionsToEnd {
             sendJSON(["type": "end-session", "sessionId": sid])
         }
-        activeSessionIds.removeAll()
         webSocketTask?.cancel(with: .normalClosure, reason: nil)
         webSocketTask = nil
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
         guard sampleBufferType == .video,
-              !activeSessionIds.isEmpty,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return
         }
 
         let now = CACurrentMediaTime()
-        guard now - lastFrameSentAt >= minFrameInterval, !isEncodingFrame else { return }
-        lastFrameSentAt = now
-        isEncodingFrame = true
+        stateLock.lock()
+        let hasSessions = !activeSessionIds.isEmpty
+        let canEncode = hasSessions && (now - lastFrameSentAt >= minFrameInterval) && !isEncodingFrame
+        if canEncode {
+            lastFrameSentAt = now
+            isEncodingFrame = true
+        }
+        stateLock.unlock()
+        guard canEncode else { return }
 
         encodeQueue.async { [weak self] in
             guard let self else { return }
-            defer { self.isEncodingFrame = false }
+            defer {
+                self.stateLock.lock()
+                self.isEncodingFrame = false
+                self.stateLock.unlock()
+            }
 
             autoreleasepool {
                 var ciImage = CIImage(cvPixelBuffer: pixelBuffer)
@@ -84,7 +97,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     return
                 }
 
-                for sessionId in self.activeSessionIds {
+                self.stateLock.lock()
+                let sessions = self.activeSessionIds
+                self.stateLock.unlock()
+
+                for sessionId in sessions {
                     if let packet = RelayPacket.encode(sessionId: sessionId, payload: jpegData) {
                         self.webSocketTask?.send(.data(packet)) { _ in }
                     }
@@ -129,12 +146,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
         case "session-started":
             if let sessionId = msg["sessionId"] as? String {
+                stateLock.lock()
                 activeSessionIds.insert(sessionId)
+                stateLock.unlock()
             }
 
         case "session-ended":
             if let sessionId = msg["sessionId"] as? String {
+                stateLock.lock()
                 activeSessionIds.remove(sessionId)
+                stateLock.unlock()
             }
 
         default:

@@ -128,6 +128,9 @@
 
     ws.addEventListener('close', () => {
       if (heartbeatTimer) clearInterval(heartbeatTimer);
+      if (activeSession) {
+        leaveSession('Connection lost. Reconnecting…');
+      }
       els.connectionPill.textContent = 'Reconnecting…';
       els.connectionPill.className = 'pill pill-offline';
       setTimeout(connectSignaling, 2000);
@@ -193,10 +196,23 @@
     els.sessionModeBadge.textContent = activeSession.remoteControl ? 'Remote Control' : 'View Only (Laser Pointer)';
     els.homeView.classList.add('hidden');
     els.sessionView.classList.remove('hidden');
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'quality', sessionId: activeSession.sessionId, profile: qualityProfile }));
+    }
   }
 
   function leaveSession(reasonText) {
     activeSession = null;
+    pointerDown = false;
+    lastPointer = null;
+    keyboardOpen = false;
+    els.hiddenKeyboardInput.blur();
+    els.keyboardToggleBtn.classList.remove('active');
+    activeMods = { ctrl: false, alt: false, meta: false };
+    document.querySelectorAll('.special-keys-bar .mod-btn').forEach((b) => b.classList.remove('active'));
+    frameCount = 0;
+    els.fpsCounter.textContent = '0 fps';
+    ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
     els.sessionView.classList.add('hidden');
     els.homeView.classList.remove('hidden');
     if (reasonText) showStatus(reasonText);
@@ -311,6 +327,11 @@
       const button = e.button === 2 ? 'right' : 'left';
       sendInput({ kind: 'mouse_click', ...cursorPos, button });
     }
+  });
+
+  els.canvas.addEventListener('pointercancel', () => {
+    pointerDown = false;
+    lastPointer = null;
   });
 
   els.canvas.addEventListener('contextmenu', (e) => {
