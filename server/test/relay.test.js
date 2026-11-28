@@ -189,3 +189,96 @@ test('Unattended password authentication and view-only enforcement for iPad scre
     await srv.close();
   }
 });
+
+test('Username+password asks approval on first connect, then connects seamlessly on matching credentials', async () => {
+  const srv = createDeskBeamServer({ port: 0, host: '127.0.0.1' });
+  const { port } = await srv.listen();
+  const url = `ws://127.0.0.1:${port}`;
+
+  const hostWs = await connectWs(url);
+  const viewerWs = await connectWs(url);
+
+  try {
+    hostWs.send(JSON.stringify({
+      type: 'register',
+      deskId: '999888777',
+      deviceName: 'Office PC',
+      platform: 'windows',
+    }));
+    await hostWs.nextMessage();
+
+    viewerWs.send(JSON.stringify({
+      type: 'register',
+      deviceName: 'iPad Safari',
+      platform: 'web',
+    }));
+    await viewerWs.nextMessage();
+
+    // 1st connection with username + password -> must ask approval
+    viewerWs.send(JSON.stringify({
+      type: 'connect-request',
+      targetId: '999888777',
+      username: 'Alice',
+      password: 'my-user-pass',
+      permissions: { remoteControl: true, clipboard: true },
+    }));
+
+    const pending = await viewerWs.nextMessage();
+    assert.equal(pending.type, 'connect-pending');
+
+    const incoming = await hostWs.nextMessage();
+    assert.equal(incoming.type, 'incoming-session');
+    assert.equal(incoming.username, 'alice');
+
+    hostWs.send(JSON.stringify({
+      type: 'session-response',
+      sessionId: incoming.sessionId,
+      accepted: true,
+      permissions: { remoteControl: true, clipboard: true },
+    }));
+
+    const firstAccepted = await viewerWs.nextMessage();
+    assert.equal(firstAccepted.type, 'session-accepted');
+    assert.equal(firstAccepted.authMethod, 'interactive');
+
+    const firstStarted = await hostWs.nextMessage();
+    assert.equal(firstStarted.type, 'session-started');
+    assert.equal(firstStarted.trustedUser.username, 'alice');
+
+    // End 1st session
+    viewerWs.send(JSON.stringify({ type: 'end-session', sessionId: firstAccepted.sessionId }));
+    await hostWs.nextMessage(); // session-ended
+
+    // 2nd connection with same username + password -> seamless without approval
+    viewerWs.send(JSON.stringify({
+      type: 'connect-request',
+      targetId: '999888777',
+      username: 'alice',
+      password: 'my-user-pass',
+      permissions: { remoteControl: true, clipboard: true },
+    }));
+
+    const secondAccepted = await viewerWs.nextMessage();
+    assert.equal(secondAccepted.type, 'session-accepted');
+    assert.equal(secondAccepted.authMethod, 'trusted_user');
+
+    const secondStarted = await hostWs.nextMessage();
+    assert.equal(secondStarted.type, 'session-started');
+    assert.equal(secondStarted.authMethod, 'trusted_user');
+
+    // Wrong password for trusted username -> rejected
+    viewerWs.send(JSON.stringify({
+      type: 'connect-request',
+      targetId: '999888777',
+      username: 'alice',
+      password: 'wrong-password',
+    }));
+    const rejected = await viewerWs.nextMessage();
+    assert.equal(rejected.type, 'connect-rejected');
+    assert.equal(rejected.reason, 'invalid_credentials');
+  } finally {
+    hostWs.close();
+    viewerWs.close();
+    await srv.close();
+  }
+});

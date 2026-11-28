@@ -72,10 +72,13 @@ export function createDeskBeamServer(options = {}) {
   const host = options.host ?? (process.env.HOST || '0.0.0.0');
   const publicDir = options.publicDir ?? PUBLIC_DIR;
 
-  /** @type {Map<string, { deskId: string, ws: WebSocket, deviceName: string, platform: string, capabilities: object, passwordHash: string | null, registeredAt: number }>} */
+  /** @type {Map<string, { deskId: string, ws: WebSocket, deviceName: string, platform: string, capabilities: object, passwordHash: string | null, trustedCredentials: Map<string, string>, registeredAt: number }>} */
   const peers = new Map();
 
-  /** @type {Map<string, { sessionId: string, callerId: string, targetId: string, status: 'pending' | 'active', permissions: object, createdAt: number }>} */
+  /** @type {Map<string, Map<string, string>>} */
+  const trustedCredentialsByDeskId = new Map();
+
+  /** @type {Map<string, { sessionId: string, callerId: string, targetId: string, status: 'pending' | 'active', permissions: object, pendingCredential?: { username: string, passwordHash: string } | null, createdAt: number }>} */
   const sessions = new Map();
 
   const httpServer = http.createServer((req, res) => {
@@ -171,6 +174,20 @@ export function createDeskBeamServer(options = {}) {
       ? hashPassword(msg.unattendedPassword)
       : (typeof msg.passwordHash === 'string' ? msg.passwordHash : null);
 
+    let trustedCredentials = trustedCredentialsByDeskId.get(deskId);
+    if (!trustedCredentials) {
+      trustedCredentials = new Map();
+      trustedCredentialsByDeskId.set(deskId, trustedCredentials);
+    }
+    if (msg.trustedUsers && typeof msg.trustedUsers === 'object') {
+      for (const [uname, phash] of Object.entries(msg.trustedUsers)) {
+        const cleanUname = String(uname).trim().toLowerCase();
+        if (cleanUname && typeof phash === 'string' && phash.includes(':')) {
+          trustedCredentials.set(cleanUname, phash);
+        }
+      }
+    }
+
     ws._deskId = deskId;
     peers.set(deskId, {
       deskId,
@@ -184,6 +201,7 @@ export function createDeskBeamServer(options = {}) {
       },
       deviceSecret: typeof msg.deviceSecret === 'string' ? msg.deviceSecret : null,
       passwordHash,
+      trustedCredentials,
       registeredAt: Date.now(),
     });
 
@@ -215,15 +233,61 @@ export function createDeskBeamServer(options = {}) {
 
     const callerPeer = peers.get(callerId);
     const sessionId = crypto.randomUUID();
-    const passwordMatches = targetPeer.passwordHash && msg.password
-      ? verifyPassword(String(msg.password), targetPeer.passwordHash)
-      : false;
+    const username = typeof msg.username === 'string' ? msg.username.trim().toLowerCase() : '';
+    const password = typeof msg.password === 'string' ? msg.password : '';
 
     const requestedPermissions = {
       viewScreen: true,
       remoteControl: msg.permissions?.remoteControl !== false && targetPeer.capabilities?.remoteControl !== false,
       clipboard: msg.permissions?.clipboard !== false,
     };
+
+    // 1. If both username and password are provided, check Trust-On-First-Use (TOFU) credentials
+    let pendingCredential = null;
+    if (username && password) {
+      const storedUserHash = targetPeer.trustedCredentials.get(username);
+      if (storedUserHash) {
+        if (!verifyPassword(password, storedUserHash)) {
+          sendJson(ws, { type: 'connect-rejected', targetId, reason: 'invalid_credentials' });
+          return;
+        }
+        sessions.set(sessionId, {
+          sessionId,
+          callerId,
+          targetId,
+          status: 'active',
+          permissions: requestedPermissions,
+          createdAt: Date.now(),
+        });
+        sendJson(ws, {
+          type: 'session-accepted',
+          sessionId,
+          targetId,
+          targetName: targetPeer.deviceName,
+          targetPlatform: targetPeer.platform,
+          capabilities: targetPeer.capabilities,
+          permissions: requestedPermissions,
+          authMethod: 'trusted_user',
+        });
+        sendJson(targetPeer.ws, {
+          type: 'session-started',
+          sessionId,
+          callerId,
+          callerName: callerPeer?.deviceName || callerId,
+          callerPlatform: callerPeer?.platform || 'unknown',
+          username,
+          permissions: requestedPermissions,
+          authMethod: 'trusted_user',
+        });
+        return;
+      }
+      // First time with this username+password: require interactive approval, then remember on accept
+      pendingCredential = { username, passwordHash: hashPassword(password) };
+    }
+
+    const passwordMatches = !username && targetPeer.passwordHash && password
+      ? verifyPassword(password, targetPeer.passwordHash)
+      : false;
 
     if (passwordMatches) {
       sessions.set(sessionId, {
@@ -264,6 +328,7 @@ export function createDeskBeamServer(options = {}) {
       targetId,
       status: 'pending',
       permissions: requestedPermissions,
+      pendingCredential,
       createdAt: Date.now(),
     });
 
@@ -281,6 +346,7 @@ export function createDeskBeamServer(options = {}) {
       callerId,
       callerName: callerPeer?.deviceName || callerId,
       callerPlatform: callerPeer?.platform || 'unknown',
+      username: username || undefined,
       permissions: requestedPermissions,
     });
   }
@@ -318,6 +384,13 @@ export function createDeskBeamServer(options = {}) {
       };
     }
 
+    let trustedUser = null;
+    if (session.pendingCredential && targetPeer) {
+      targetPeer.trustedCredentials.set(session.pendingCredential.username, session.pendingCredential.passwordHash);
+      trustedUser = session.pendingCredential;
+      session.pendingCredential = null;
+    }
+
     if (callerPeer) {
       sendJson(callerPeer.ws, {
         type: 'session-accepted',
@@ -338,6 +411,7 @@ export function createDeskBeamServer(options = {}) {
       callerName: callerPeer?.deviceName || session.callerId,
       callerPlatform: callerPeer?.platform || 'unknown',
       permissions: session.permissions,
+      trustedUser,
       authMethod: 'interactive',
     });
   }

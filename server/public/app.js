@@ -11,6 +11,7 @@
     copyIdBtn: document.getElementById('copy-id-btn'),
     connectForm: document.getElementById('connect-form'),
     targetIdInput: document.getElementById('target-id-input'),
+    usernameInput: document.getElementById('username-input'),
     passwordInput: document.getElementById('password-input'),
     statusBanner: document.getElementById('status-banner'),
     recentList: document.getElementById('recent-list'),
@@ -333,7 +334,7 @@
 
   window.addEventListener('keydown', (e) => {
     if (!activeSession) return;
-    if (document.activeElement === els.targetIdInput || document.activeElement === els.passwordInput) return;
+    if (document.activeElement === els.targetIdInput || document.activeElement === els.usernameInput || document.activeElement === els.passwordInput) return;
 
     const inVirtualInput = document.activeElement === els.hiddenKeyboardInput;
     const hasModifier = e.ctrlKey || e.altKey || e.metaKey || activeMods.ctrl || activeMods.alt || activeMods.meta;
@@ -421,6 +422,7 @@
     ws.send(JSON.stringify({
       type: 'connect-request',
       targetId,
+      username: els.usernameInput.value.trim() || undefined,
       password: els.passwordInput.value || undefined,
       permissions: { remoteControl: true, clipboard: true },
     }));

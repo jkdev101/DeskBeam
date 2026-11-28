@@ -87,7 +87,7 @@ final class DeskBeamClient: ObservableObject {
         sendJSON(payload)
     }
 
-    func connect(to rawTargetId: String, password: String) {
+    func connect(to rawTargetId: String, username: String = "", password: String) {
         let digits = rawTargetId.filter(\.isNumber)
         guard digits.count == 9 else {
             statusMessage = "Enter a valid 9-digit Desk ID."
@@ -102,6 +102,10 @@ final class DeskBeamClient: ObservableObject {
                 "clipboard": true,
             ],
         ]
+        let cleanUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanUser.isEmpty {
+            payload["username"] = cleanUser
+        }
         if !password.isEmpty {
             payload["password"] = password
         }

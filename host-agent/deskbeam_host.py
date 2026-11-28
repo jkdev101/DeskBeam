@@ -285,6 +285,7 @@ class DeskBeamHostAgent:
                 "remoteControl": True,
                 "clipboard": True,
             },
+            "trustedUsers": self.cfg.get("trustedUsers") or {},
         }
         if self.unattended_password:
             payload["unattendedPassword"] = self.unattended_password
@@ -308,12 +309,14 @@ class DeskBeamHostAgent:
             caller_name = msg.get("callerName", "Unknown")
             caller_id = msg.get("callerId", "---------")
             caller_platform = msg.get("callerPlatform", "unknown")
-            print(f"[DeskBeam] Incoming connection from {caller_name} ({caller_id}, {caller_platform})…")
+            username = msg.get("username")
+            display_caller = f"{caller_name} [user: {username}]" if username else caller_name
+            print(f"[DeskBeam] Incoming connection from {display_caller} ({caller_id}, {caller_platform})…")
 
             if self.auto_accept:
                 accepted = True
             else:
-                accepted = await asyncio.to_thread(prompt_consent_sync, caller_name, caller_id, caller_platform)
+                accepted = await asyncio.to_thread(prompt_consent_sync, display_caller, caller_id, caller_platform)
 
             await ws.send(json.dumps({
                 "type": "session-response",
@@ -324,6 +327,12 @@ class DeskBeamHostAgent:
 
         elif mtype == "session-started":
             self.active_session_id = msg["sessionId"]
+            trusted_user = msg.get("trustedUser")
+            if isinstance(trusted_user, dict) and trusted_user.get("username") and trusted_user.get("passwordHash"):
+                trusted = self.cfg.setdefault("trustedUsers", {})
+                trusted[trusted_user["username"]] = trusted_user["passwordHash"]
+                save_config(self.cfg)
+                print(f"[DeskBeam] Saved trusted user '{trusted_user['username']}' for future seamless access.")
             print(f"[DeskBeam] Session started with {msg.get('callerName')} ({msg.get('callerId')})")
             await self._start_stream(ws, self.active_session_id)
 

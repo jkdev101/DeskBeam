@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @ObservedObject var client: DeskBeamClient
     @State private var targetIdInput = ""
+    @State private var usernameInput = ""
     @State private var passwordInput = ""
     @State private var showServerSettings = false
 
@@ -91,11 +92,16 @@ struct HomeView: View {
                 .textFieldStyle(.roundedBorder)
                 .font(.title3.monospacedDigit())
 
-            SecureField("Unattended password (optional)", text: $passwordInput)
+            TextField("Username (optional, seamless after 1st approval)", text: $usernameInput)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textFieldStyle(.roundedBorder)
+
+            SecureField("Password (optional)", text: $passwordInput)
                 .textFieldStyle(.roundedBorder)
 
             Button {
-                client.connect(to: targetIdInput, password: passwordInput)
+                client.connect(to: targetIdInput, username: usernameInput, password: passwordInput)
             } label: {
                 Label("Connect", systemImage: "arrow.right.circle.fill")
                     .frame(maxWidth: .infinity)
@@ -194,7 +200,7 @@ struct HomeView: View {
                                 .foregroundStyle(.secondary)
                             Button("Connect") {
                                 targetIdInput = peer.deskId
-                                client.connect(to: peer.deskId, password: passwordInput)
+                                client.connect(to: peer.deskId, username: usernameInput, password: passwordInput)
                             }
                             .buttonStyle(.bordered)
                             .tint(.red)
