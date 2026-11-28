@@ -251,7 +251,7 @@ class DeskBeamHostAgent:
             self.cfg["deviceName"] = device_name
         self.injector = InputInjector()
         self.active_session_id: Optional[str] = None
-        self.quality_profile = "balanced"
+        self.quality_profile = "hd"
         self.monitor_geom = MonitorGeometry(0, 0, 1920, 1080)
         self._stop_stream = asyncio.Event()
         self._stream_task: Optional[asyncio.Task] = None

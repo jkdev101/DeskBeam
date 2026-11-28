@@ -1,6 +1,6 @@
 # DeskBeam — Developer Guide
 
-This document covers the architecture, local development setup, testing, and contribution guidelines for all DeskBeam components.
+This document covers the architecture, local development setup (Windows, macOS, Linux, and iPadOS), protocol specification, testing, and CI/CD for all DeskBeam components.
 
 ---
 
@@ -29,8 +29,8 @@ This document covers the architecture, local development setup, testing, and con
 | Component | Location | Language | Purpose |
 |-----------|----------|----------|---------|
 | **Relay Server** | `server/` | Node.js (ES modules) | WebSocket signaling, 9-digit Desk ID pairing, session consent flow, scrypt unattended-password auth, binary frame relay |
-| **Web PWA** | `server/public/` | Vanilla JS/HTML/CSS | Browser-based viewer — works on iPad Safari as a PWA ("Add to Home Screen") |
-| **Host Agent** | `host-agent/` | Python 3.10+ | Desktop screen capture (mss), adaptive JPEG streaming, mouse/keyboard/clipboard injection (pynput) |
+| **Web PWA** | `server/public/` | Vanilla JS/HTML/CSS | Browser-based viewer — works on iPad Safari as a full-screen PWA ("Add to Home Screen") |
+| **Host Agent** | `host-agent/` | Python 3.10+ | Desktop screen capture (`mss` + `PIL.ImageGrab` fallback), adaptive JPEG streaming (default `hd`), mouse/keyboard/clipboard injection (`pynput`) |
 | **iOS App** | `ios-app/` | Swift 5.9 / SwiftUI | Native iPadOS viewer with Direct Touch & Trackpad modes, Apple Pencil, Magic Keyboard support |
 | **Broadcast Extension** | `ios-app/DeskBeamBroadcastExtension/` | Swift | ReplayKit `RPBroadcastSampleHandler` for sharing the iPad's own screen (view-only) |
 
@@ -41,55 +41,115 @@ This document covers the architecture, local development setup, testing, and con
 | Tool | Version | Used By |
 |------|---------|---------|
 | Node.js | ≥ 18.0 | Server + tests |
-| Python | ≥ 3.10 | Host Agent |
-| Xcode | ≥ 15.0 | iOS app (macOS only) |
-| XcodeGen | latest | Generate `.xcodeproj` from `project.yml` |
+| Python | ≥ 3.10 | Host Agent + unit tests |
+| Xcode | ≥ 15.0 | iPadOS app (macOS only — or GitHub Actions `macos-15`) |
+| XcodeGen | latest | Generates `.xcodeproj` from `ios-app/project.yml` |
 | Docker | latest (optional) | Containerized relay server |
 
 ---
 
-## Local Development
+## Local Development Setup by Platform
 
-### Relay Server
+### 1. Relay Server + Web PWA (Windows / macOS / Linux)
 
 ```bash
-cd server
+git clone https://github.com/jkdev101/DeskBeam.git
+cd DeskBeam/server
 npm install
-npm run dev    # Starts with --watch for auto-reload
+npm test       # Run Node.js test suite
+npm run dev    # Start with --watch on http://0.0.0.0:8787
 ```
-
-The server listens on `http://0.0.0.0:8787` by default. The web PWA is served from `/`.
 
 **Environment variables:**
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `PORT` | `8787` | Server listen port |
+| `PORT` | `8787` | HTTP + WebSocket listen port |
 | `HOST` | `0.0.0.0` | Bind address |
 | `STUN_URLS` | `stun:stun.l.google.com:19302` | Comma-separated STUN URLs |
 | `TURN_URL` | _(none)_ | Optional TURN relay URL |
-| `TURN_USERNAME` | _(none)_ | TURN credential |
-| `TURN_PASSWORD` | _(none)_ | TURN credential |
+| `TURN_USERNAME` | _(none)_ | TURN username |
+| `TURN_PASSWORD` | _(none)_ | TURN password |
 
-### Host Agent
+---
 
-```bash
-cd host-agent
-pip install -r requirements.txt
+### 2. Host Agent on Windows
+
+```powershell
+# Install Python 3.12 if needed
+winget install --id Python.Python.3.12 -e --accept-package-agreements --accept-source-agreements
+
+cd DeskBeam\host-agent
+python -m pip install -r requirements.txt
+
+# Run unit tests
+python -m unittest discover -s tests -v
+
+# Run against local relay or Render relay
 python deskbeam_host.py --server ws://localhost:8787
+python deskbeam_host.py --server wss://deskbeam-relay.onrender.com
 ```
 
-**Flags:** `--monitor 1` (monitor index), `--password "..."` (unattended), `--auto-accept`, `--name "My PC"`.
+**CLI Flags:**
+- `--server <url>` — Relay WebSocket URL (or `DESKBEAM_SERVER` env var)
+- `--monitor <n>` — Monitor index (`1` = primary)
+- `--password <secret>` — Unattended access password (or `DESKBEAM_PASSWORD` env var)
+- `--auto-accept` — Auto-accept incoming sessions without prompt
+- `--name <name>` — Custom device name
 
-### iOS App
+---
+
+### 3. Host Agent on macOS
 
 ```bash
-cd ios-app
+brew install python@3.12
+cd DeskBeam/host-agent
+pip3 install -r requirements.txt
+
+# Run unit tests
+python3 -m unittest discover -s tests -v
+
+# Start host agent
+python3 deskbeam_host.py --server wss://deskbeam-relay.onrender.com
+```
+
+> **macOS Permissions:** Grant **Screen Recording** and **Accessibility** to Terminal/Python in **System Settings → Privacy & Security**.
+
+---
+
+### 4. Host Agent on Linux
+
+```bash
+cd DeskBeam/host-agent
+pip3 install -r requirements.txt
+
+# Unit tests on headless Linux require xvfb-run (pynput imports X11 at module load)
+xvfb-run -a python3 -m unittest discover -s tests -v
+
+# Start host agent (requires active X11/Wayland session)
+python3 deskbeam_host.py --server wss://deskbeam-relay.onrender.com
+```
+
+---
+
+### 5. Native iPadOS App (macOS + Xcode or GitHub Actions)
+
+```bash
+brew install xcodegen
+cd DeskBeam/ios-app
 xcodegen generate
 open DeskBeam.xcodeproj
 ```
 
-Set your Development Team in Xcode for both targets. The app uses App Group `group.com.deskbeam.ipad` to share settings between the main app and the Broadcast Extension.
+1. In Xcode, set your **Development Team** under Signing & Capabilities for both `DeskBeam` and `DeskBeamBroadcastExtension`.
+2. Keep App Group `group.com.deskbeam.ipad` enabled on both targets.
+3. Build & run on your iPad (`Cmd+R`), or archive for `.ipa` export.
+
+**CI Automated `.ipa` Build:**
+Pushing to `main` triggers [`.github/workflows/build-ipa.yml`](../.github/workflows/build-ipa.yml), which:
+1. Runs `npm test` and `python -m unittest` on `ubuntu-latest`.
+2. Builds an unsigned `DeskBeam.ipa` on `macos-15` using `xcodegen` + `xcodebuild`.
+3. Publishes `DeskBeam.ipa` to GitHub Releases (`tag: latest`).
 
 ---
 
@@ -97,37 +157,41 @@ Set your Development Team in Xcode for both targets. The app uses App Group `gro
 
 ```
 DeskBeam/
+├── .github/workflows/
+│   └── build-ipa.yml            # CI: tests + macOS .ipa build + GitHub Release
 ├── server/
-│   ├── src/server.js           # HTTP + WebSocket server (single file)
+│   ├── src/server.js            # HTTP + WebSocket signaling & binary relay
 │   ├── public/
-│   │   ├── index.html          # Web PWA shell
-│   │   ├── app.js              # Client-side WebSocket + canvas logic
-│   │   ├── styles.css           # Dark theme UI
+│   │   ├── index.html           # Web PWA shell
+│   │   ├── app.js               # Client WebSocket, canvas scaling, iPad keyboard & touch
+│   │   ├── styles.css           # Dark theme + 100dvh viewport layout
 │   │   └── manifest.webmanifest # PWA manifest
-│   ├── test/relay.test.js       # Node.js test runner integration tests
+│   ├── test/relay.test.js       # Node.js integration tests
 │   ├── package.json
 │   └── Dockerfile
 ├── host-agent/
-│   ├── deskbeam_host.py         # Cross-platform host agent (single file)
+│   ├── deskbeam_host.py         # Cross-platform screen capture & input injector
+│   ├── start-deskbeam-host.bat  # Windows one-click launcher
 │   ├── requirements.txt
 │   └── tests/test_host_agent.py # Unit tests
 ├── ios-app/
-│   ├── project.yml              # XcodeGen project definition
+│   ├── project.yml              # XcodeGen specification (iPad-only)
 │   ├── DeskBeamApp/
-│   │   ├── DeskBeamApp.swift              # App entry point
-│   │   ├── Network/DeskBeamClient.swift   # WebSocket client + state
+│   │   ├── DeskBeamApp.swift
+│   │   ├── Network/DeskBeamClient.swift
 │   │   └── Views/
-│   │       ├── HomeView.swift             # Home screen UI
-│   │       ├── RemoteSessionView.swift    # Active session canvas + gestures
-│   │       └── SystemBroadcastPicker.swift # ReplayKit picker wrapper
+│   │       ├── HomeView.swift
+│   │       ├── RemoteSessionView.swift
+│   │       └── SystemBroadcastPicker.swift
 │   ├── DeskBeamBroadcastExtension/
-│   │   └── SampleHandler.swift            # ReplayKit broadcast handler
+│   │   └── SampleHandler.swift
 │   └── Shared/
-│       └── DeskBeamProtocol.swift          # Shared types, protocol, settings
+│       └── DeskBeamProtocol.swift
 ├── docs/
 │   ├── DEVELOPER.md             # This file
-│   ├── USER.md                  # End-user guide
+│   ├── USER.md                  # End-user setup & usage guide
 │   └── DEPLOYMENT.md            # Production deployment guide
+├── render.yaml                  # Render Blueprint (free tier Web Service)
 ├── docker-compose.yml
 └── README.md
 ```
@@ -140,14 +204,22 @@ DeskBeam/
 
 **Registration:**
 ```json
-{ "type": "register", "deskId": "482910374", "deviceSecret": "...", "deviceName": "My PC", "platform": "windows", "capabilities": { "viewScreen": true, "remoteControl": true, "clipboard": true } }
+{
+  "type": "register",
+  "deskId": "482910374",
+  "deviceSecret": "...",
+  "deviceName": "My PC",
+  "platform": "windows",
+  "capabilities": { "viewScreen": true, "remoteControl": true, "clipboard": true }
+}
 ```
 
 **Session Flow:**
-1. Caller sends `connect-request` → Server sends `connect-pending` to caller + `incoming-session` to target
-2. Target sends `session-response` (accepted/rejected)
-3. If accepted: Server sends `session-accepted` to caller + `session-started` to target
-4. Either side sends `end-session` to terminate
+1. Caller sends `connect-request` → Server sends `connect-pending` to caller + `incoming-session` to target.
+2. Target sends `session-response` (`accepted: true/false`).
+3. If accepted: Server sends `session-accepted` to caller + `session-started` to target.
+4. Either side sends `end-session` to terminate.
+5. Client sends `heartbeat` every 20s to keep connections alive through reverse proxies.
 
 **Binary Frame Relay:**
 ```
@@ -158,63 +230,26 @@ DeskBeam/
 
 | Kind | Fields | Description |
 |------|--------|-------------|
-| `mouse_move` | `x`, `y` (0.0–1.0) | Move cursor |
-| `mouse_click` | `x`, `y`, `button`, `clicks` | Click |
+| `mouse_move` | `x`, `y` (`0.0`–`1.0`) | Move cursor |
+| `mouse_click` | `x`, `y`, `button`, `clicks` | Click (`left`/`right`/`middle`) |
 | `mouse_down` / `mouse_up` | `x`, `y`, `button` | Drag start/end |
 | `mouse_scroll` | `dx`, `dy` | Scroll delta |
-| `text` | `text` | Type string |
-| `key_press` | `key`, `mods` | Key with modifiers |
-| `key_combo` | `keys[]` | Simultaneous key combo |
+| `text` | `text` | Type Unicode/ASCII string |
+| `key_press` | `key`, `mods` | Key with `ctrl`/`alt`/`meta`/`shift` |
+| `key_combo` | `keys[]` | Simultaneous key combo (e.g. `["ctrl","alt","delete"]`) |
 
 ---
 
 ## Testing
 
 ### Server Tests
-
 ```bash
 cd server
 npm test
-# Runs: node --test test/*.test.js
 ```
-
-Tests cover:
-- Desk ID generation & normalization
-- Password hashing (scrypt) & timing-safe verification
-- Full interactive pairing flow (register → connect → accept → relay)
-- Binary frame relay
-- Unattended password authentication
-- View-only permission enforcement for iPad screen share
-- Disconnect cleanup
 
 ### Host Agent Tests
-
 ```bash
 cd host-agent
-python -m unittest discover -s tests
+python -m unittest discover -s tests -v
 ```
-
-Tests cover:
-- Binary frame packet header construction
-- Normalized coordinate mapping with multi-monitor offsets
-- Key resolution (special keys, aliases, single chars)
-- Config file persistence
-
----
-
-## Code Style & Conventions
-
-- **Server:** ES modules, no transpiler, single-file design. Uses Node.js built-in test runner.
-- **Python:** Type hints, asyncio, dataclasses. Follows PEP 8.
-- **Swift:** SwiftUI with `@MainActor` isolation. `ObservableObject` pattern for state. Shared protocol types in `Shared/`.
-- **No external frameworks** beyond the essentials (ws, mss, Pillow, pynput, pyperclip).
-
----
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/my-feature`
-3. Make your changes and add tests
-4. Run all test suites before submitting
-5. Open a Pull Request with a clear description

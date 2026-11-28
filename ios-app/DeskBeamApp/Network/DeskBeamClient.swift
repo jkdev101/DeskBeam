@@ -14,7 +14,7 @@ final class DeskBeamClient: ObservableObject {
     @Published var currentFrame: UIImage?
     @Published var fps: Int = 0
     @Published var touchMode: TouchInputMode = .direct
-    @Published var qualityProfile: QualityProfile = .balanced
+    @Published var qualityProfile: QualityProfile = .hd
     @Published var savedPeers: [SavedDeskPeer] = []
 
     @Published var serverURL: String = SharedSettingsStore.shared.serverURL {

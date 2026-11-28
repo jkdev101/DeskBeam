@@ -1,158 +1,170 @@
 # DeskBeam — User Guide
 
-DeskBeam is a free, open-source remote desktop app inspired by AnyDesk. It lets you view and control your Windows, macOS, or Linux computer from your iPad — over your local network or the Internet.
+DeskBeam is a free, open-source remote desktop app inspired by AnyDesk. It lets you view and control your **Windows PC**, **macOS Mac**, or **Linux** computer from your **iPad** — over your local network or the Internet.
 
 ---
 
 ## How It Works
 
 ```
-Your iPad  ◄───── WebSocket ─────►  Relay Server  ◄───── WebSocket ─────►  Your PC/Mac
-(Viewer)         (frames + input)    (cloud or LAN)      (screen capture)   (Host Agent)
+Your iPad  ◄───── WebSocket ─────►  Relay Server  ◄───── WebSocket ─────►  Your PC / Mac
+(Viewer)         (frames + input)   (Render/LAN)         (screen capture)   (Host Agent)
 ```
 
-1. The **Host Agent** runs on your computer and captures the screen
-2. The **Relay Server** pairs devices using 9-digit Desk IDs
-3. The **iPad app** (or web PWA) connects to the server, receives screen frames, and sends input back
+1. The **Host Agent** runs on the Windows PC or Mac you want to control and streams your screen.
+2. The **Relay Server** pairs devices using 9-digit Desk IDs (e.g. `https://deskbeam-relay.onrender.com`).
+3. Your **iPad** connects via **Safari PWA** (no install required) or the **native iPadOS `.ipa` app**.
 
 ---
 
-## Quick Start (5 minutes)
+## 1. Windows PC Setup (Host)
 
-### Step 1: Start the Relay Server
+Run these commands in **PowerShell** on the Windows PC you want to control:
 
-On any machine with Node.js 18+:
+```powershell
+# 1. Install Git and Python 3.12 (skip if already installed)
+winget install --id Git.Git -e --accept-package-agreements --accept-source-agreements
+winget install --id Python.Python.3.12 -e --accept-package-agreements --accept-source-agreements
 
-```bash
-cd server
-npm install
-npm start
+# 2. Clone DeskBeam (restart PowerShell first if git/python were just installed)
+git clone https://github.com/jkdev101/DeskBeam.git
+cd DeskBeam\host-agent
+
+# 3. Install dependencies
+python -m pip install -r requirements.txt
+
+# 4. Start the Host Agent (connects to Render relay)
+python deskbeam_host.py --server wss://deskbeam-relay.onrender.com
 ```
 
-You'll see: `DeskBeam signaling & relay server listening on http://0.0.0.0:8787`
+> **Quick Launcher:** On Windows, you can also double-click `host-agent\start-deskbeam-host.bat` anytime after setup.
 
-> **Note:** For Internet access, deploy the server to a cloud provider (see [DEPLOYMENT.md](DEPLOYMENT.md)).
-
-### Step 2: Run the Host Agent on Your PC/Mac
-
-On the computer you want to control (Python 3.10+ required):
-
-```bash
-cd host-agent
-pip install -r requirements.txt
-python deskbeam_host.py --server ws://<server-ip>:8787
+**Optional — Unattended Access (no Yes/No popup needed on PC):**
+```powershell
+python deskbeam_host.py --server wss://deskbeam-relay.onrender.com --password "your-secret"
 ```
 
-You'll see your 9-digit Desk ID:
-
+You will see your 9-digit Desk ID:
 ```
 === DeskBeam Host Ready ===
-Your Desk ID : 482 910 374
-Device Name  : MY-WORKSTATION
-Relay Server : ws://192.168.1.100:8787
+Your Desk ID : 562 799 940
+Device Name  : MY-PC
+Relay Server : wss://deskbeam-relay.onrender.com
 Waiting for incoming connections…
 ```
 
-### Step 3: Connect from Your iPad
-
-**Option A — Web PWA (no install needed):**
-1. Open Safari on your iPad and go to `http://<server-ip>:8787`
-2. Enter the 9-digit Desk ID and tap **Connect**
-3. *(Optional)* Tap the Share button → **Add to Home Screen** for a fullscreen app experience
-
-**Option B — Native iPadOS app:**
-1. Install the DeskBeam app (see [DEPLOYMENT.md](DEPLOYMENT.md) for .ipa installation)
-2. Open the app → tap the ⚙️ gear icon → set your relay server URL
-3. Enter the Desk ID and tap **Connect**
-
 ---
 
-## Features
+## 2. macOS Setup (Host)
 
-### Remote Desktop Control
-
-| Feature | Description |
-|---------|-------------|
-| **Direct Touch** | Tap on the screen and your cursor appears exactly where you touch |
-| **Trackpad Mode** | Slide your finger to move a virtual cursor (like a laptop trackpad) |
-| **Two-Finger Tap** | Right-click |
-| **Two-Finger Scroll** | Scroll up/down/left/right |
-| **Pinch to Zoom** | Zoom into the remote screen for detail work |
-| **Apple Pencil** | Precise cursor positioning (native app) |
-| **Magic Keyboard** | Full hardware keyboard support with modifier keys |
-
-### Virtual Special Keys Bar
-
-A toolbar at the bottom provides keys not available on the iPad keyboard:
-
-| Button | Action |
-|--------|--------|
-| Esc | Escape key |
-| Tab | Tab key |
-| Ctrl / Alt / Cmd/Win | Toggle modifier (stays active for next keypress) |
-| Bksp | Backspace |
-| Enter | Enter/Return |
-| ← ↑ ↓ → | Arrow keys |
-| Ctrl+Alt+Del | Send Ctrl+Alt+Delete combo (Windows lock screen, Task Manager) |
-
-### Quality Profiles
-
-Switch between three streaming modes:
-
-| Profile | Resolution Scale | JPEG Quality | Best For |
-|---------|-----------------|--------------|----------|
-| **Speed** | 55% | 45% | Slow connections, basic tasks |
-| **Balanced** | 75% | 65% | General use (default) |
-| **HD** | 100% | 82% | Detail work, reading text |
-
-### Clipboard Sync
-
-- Tap the **Clipboard** button to send your iPad's clipboard to the remote PC
-- The host automatically pushes its clipboard to your iPad when it changes
-
-### iPad Screen Sharing (Broadcast)
-
-Share your iPad's screen so others can view it:
-
-1. On the **Home screen**, find the **Share This iPad Screen** card
-2. Tap the **broadcast button** (the radio wave icon)
-3. iOS will show the ReplayKit broadcast picker — select **DeskBeam Screen Share**
-4. Share the displayed Desk ID with the viewer
-
-> **Note:** iPad screen sharing is **view-only**. Apple does not allow third-party apps to inject touch events into the system.
-
-### Unattended Access
-
-For accessing your PC without someone at the keyboard:
+Run these commands in **Terminal** on the Mac you want to control (Python 3.10+ required):
 
 ```bash
-python deskbeam_host.py --server ws://your-server:8787 --password "my-secret-password"
+# 1. Install Homebrew + Python 3.12 (skip if already installed)
+brew install python@3.12
+
+# 2. Clone DeskBeam
+git clone https://github.com/jkdev101/DeskBeam.git
+cd DeskBeam/host-agent
+
+# 3. Install dependencies
+pip3 install -r requirements.txt
+
+# 4. Start the Host Agent
+python3 deskbeam_host.py --server wss://deskbeam-relay.onrender.com
 ```
 
-Then on the iPad, enter the password in the **Unattended password** field before connecting. The connection is accepted automatically without a consent prompt.
+### Required macOS Permissions
+Open **System Settings → Privacy & Security** and grant access to **Terminal** (or Python):
+1. **Screen Recording** — required so DeskBeam can capture your Mac display.
+2. **Accessibility** — required so DeskBeam can move the mouse and type keys remotely.
+
+*(If `tkinter` is not installed on your Mac's Python, incoming connection prompts appear in Terminal as `[y/N]`, or use `--password "your-secret"` for unattended access.)*
 
 ---
 
-## Security
+## 3. iPad Setup (Client / Viewer)
 
-| Feature | Detail |
-|---------|--------|
-| **Interactive Consent** | By default, every incoming connection shows a prompt on the host PC — you must click Accept |
-| **Password Hashing** | Unattended passwords are hashed with scrypt (salt + 32-byte key) on the server — plaintext is never stored |
-| **Timing-Safe Comparison** | Password verification uses `crypto.timingSafeEqual` to prevent timing attacks |
-| **Session Isolation** | Each session has a unique UUID; frames and input are only relayed between matched peers |
-| **TLS Support** | Deploy behind a TLS reverse proxy for encrypted `wss://` connections over the Internet |
+### Option A: iPad Safari PWA (Recommended — Free, No Expiry)
+1. Open **Safari** on your iPad and go to your relay URL:
+   `https://deskbeam-relay.onrender.com` *(or `http://<your-pc-ip>:8787` on LAN)*
+2. Tap the **Share** button → **Add to Home Screen** → **Add** to install it as a full-screen app.
+3. Open **DeskBeam** from your Home Screen.
+4. Enter the **9-digit Desk ID** shown on your PC/Mac and tap **Connect**.
+5. Click **Yes** on the incoming connection popup on your PC/Mac (or enter your unattended password).
+
+### Option B: Native iPadOS App (`.ipa` via Sideloadly / AltStore)
+1. Download `DeskBeam.ipa` from [GitHub Releases](https://github.com/jkdev101/DeskBeam/releases/download/latest/DeskBeam.ipa).
+2. On a Windows PC or Mac, install **Sideloadly** (Windows requires desktop iTunes & iCloud from Apple's website, not Microsoft Store).
+3. Connect your iPad via USB, drag `DeskBeam.ipa` into Sideloadly, enter your **free Apple ID**, and click **Start**.
+4. On your iPad: **Settings → General → VPN & Device Management → Trust** your Apple ID.
+5. Open **DeskBeam** → tap **Relay Settings (⚙️)** → set server URL to `wss://deskbeam-relay.onrender.com` → tap **Save & Reconnect**.
+
+*(Free Apple ID apps expire every 7 days and must be re-signed or refreshed via AltStore.)*
+
+---
+
+## 4. Controls & Features on iPad
+
+### Touch, Mouse & Trackpad
+| Gesture / Button | Action |
+|---|---|
+| **Tap** | Left-click |
+| **Touch: Direct** | Tap anywhere on screen to click that exact spot |
+| **Touch: Trackpad** | Slide finger to move cursor like a laptop trackpad; tap to click |
+| **Two-Finger Tap** | Right-click |
+| **Two-Finger Drag** | Scroll |
+| **Pinch (native app)** | Zoom in/out |
+
+### Keyboard & Special Keys
+- Tap **Keyboard** in the top toolbar to **show** the iPad on-screen keyboard; tap **Keyboard** again to **dismiss** it.
+- Hardware keyboards (Magic Keyboard / Bluetooth) work automatically.
+- Bottom bar provides `Esc`, `Tab`, `Ctrl`, `Alt`, `Cmd/Win` (toggle modifiers), `Bksp`, `Enter`, `← ↑ ↓ →`, and `Ctrl+Alt+Del`.
+
+### Quality Profiles
+Defaults to **HD** (`100%` scale, `82` JPEG quality). Tap **Quality: HD** in the toolbar to cycle:
+
+| Profile | Scale | JPEG Quality | Best For |
+|---|---|---|---|
+| **HD** *(default)* | 100% | 82 | Crisp text & detail work |
+| **Speed** | 55% | 45 | Slow networks |
+| **Balanced** | 75% | 65 | Moderate bandwidth |
+
+### Clipboard Sync
+- Tap **Clipboard** in the top toolbar to send your iPad's clipboard text to the remote PC/Mac.
+
+### iPad Screen Sharing (Native `.ipa` Only)
+1. On the Home screen, tap the **Broadcast** button on the **Share This iPad Screen** card.
+2. Select **DeskBeam Screen Share** → **Start Broadcast**.
+3. Share the displayed Broadcast Desk ID. *(iPad screen sharing is view-only due to iPadOS restrictions.)*
+
+---
+
+## 5. Self-Hosting Your Own Relay Server (Optional)
+
+If you want to run your own relay server instead of Render:
+
+```bash
+git clone https://github.com/jkdev101/DeskBeam.git
+cd DeskBeam/server
+npm install
+npm start
+# Listening on http://0.0.0.0:8787
+```
+
+Or with Docker:
+```bash
+docker compose up -d --build
+```
 
 ---
 
 ## Troubleshooting
 
 | Problem | Solution |
-|---------|----------|
-| "Relay Offline" / Can't connect | Check that the relay server is running and the URL is correct. Ensure your iPad and server are on the same network (or use a public deployment). |
-| "Peer Offline" when entering Desk ID | The host agent isn't connected to the relay server. Check the host agent terminal for errors. |
-| Black screen after connecting | The host agent may have crashed. Restart it. Check monitor index (`--monitor 1`). |
-| Lag / low FPS | Switch to **Speed** quality profile. Ensure you're on a good Wi-Fi network. Use LAN when possible. |
-| Keyboard not working | Tap the **Keyboard** button in the session toolbar to show the on-screen keyboard. For Magic Keyboard, just type — it's forwarded automatically. |
-| App expires after 7 days | Re-sideload the .ipa with Sideloadly, or use AltStore's auto-refresh feature (see [DEPLOYMENT.md](DEPLOYMENT.md)). |
-| iPad broadcast shows no Desk ID | Ensure the relay server URL is set correctly in Relay Settings (⚙️). The broadcast extension connects independently. |
+|---|---|
+| `Waiting for accept` but no popup on PC | Make sure `deskbeam_host.py` is running in a visible desktop terminal (not a hidden background service), or use `--password "secret"`. |
+| `Session ended` right after clicking Yes | Wait ~30s for Render free tier to wake up, refresh the browser, and reconnect. |
+| Keyboard not typing or won't close | Tap the **Keyboard** button in the top toolbar to open/dismiss the iPad keyboard. |
+| Mac host shows black screen or clicks don't work | Grant **Screen Recording** and **Accessibility** permissions in **System Settings → Privacy & Security**. |
+| Windows `mss` BitBlt error on VM | DeskBeam automatically falls back to `PIL.ImageGrab` when `mss` fails. |

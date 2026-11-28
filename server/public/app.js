@@ -40,7 +40,8 @@
   let activeSession = null;
   let pendingIncoming = null;
   let touchMode = 'direct'; // 'direct' | 'trackpad'
-  let qualityProfile = 'balanced'; // 'speed' | 'balanced' | 'hd'
+  let qualityProfile = 'hd'; // 'speed' | 'balanced' | 'hd'
+  let keyboardOpen = false;
   let cursorPos = { x: 0.5, y: 0.5 };
   let activeMods = { ctrl: false, alt: false, meta: false };
   let frameCount = 0;
@@ -444,17 +445,33 @@
     }
   });
 
+  // Prevent button tap from blurring hiddenKeyboardInput before click runs
+  els.keyboardToggleBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+  });
+  els.keyboardToggleBtn.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+  });
+
   els.keyboardToggleBtn.addEventListener('click', () => {
-    if (document.activeElement === els.hiddenKeyboardInput) {
+    if (keyboardOpen) {
+      keyboardOpen = false;
       els.hiddenKeyboardInput.blur();
       els.keyboardToggleBtn.classList.remove('active');
     } else {
+      keyboardOpen = true;
       els.hiddenKeyboardInput.focus({ preventScroll: true });
       els.keyboardToggleBtn.classList.add('active');
     }
   });
 
+  els.hiddenKeyboardInput.addEventListener('focus', () => {
+    keyboardOpen = true;
+    els.keyboardToggleBtn.classList.add('active');
+  });
+
   els.hiddenKeyboardInput.addEventListener('blur', () => {
+    keyboardOpen = false;
     els.keyboardToggleBtn.classList.remove('active');
   });
 
