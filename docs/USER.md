@@ -39,7 +39,20 @@ python deskbeam_host.py --server wss://deskbeam-relay.onrender.com
 
 > **Quick Launcher:** On Windows, you can also double-click `host-agent\start-deskbeam-host.bat` anytime after setup.
 
-**Optional — Unattended Access (no Yes/No popup needed on PC):**
+**Optional — Pre-create Seamless Users on PC/Mac (Max 3 Users, No Approval Popup Needed):**
+```powershell
+# Interactive setup wizard (create up to 3 username + password pairs):
+python deskbeam_host.py --setup-users --server wss://deskbeam-relay.onrender.com
+
+# Or add users directly via CLI:
+python deskbeam_host.py --add-user alice:pass123 --add-user bob:pass456 --server wss://deskbeam-relay.onrender.com
+
+# List or remove configured users:
+python deskbeam_host.py --list-users
+python deskbeam_host.py --remove-user bob
+```
+
+**Optional — Single Unattended Password (no username needed):**
 ```powershell
 python deskbeam_host.py --server wss://deskbeam-relay.onrender.com --password "your-secret"
 ```

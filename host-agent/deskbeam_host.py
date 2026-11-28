@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import hashlib
 import io
 import json
@@ -36,6 +37,8 @@ QUALITY_PROFILES = {
     "balanced": {"scale": 0.75, "jpeg_quality": 65, "fps": 20},
     "hd": {"scale": 1.0, "jpeg_quality": 82, "fps": 15},
 }
+
+MAX_TRUSTED_USERS = 3
 
 SPECIAL_KEY_MAP = {
     "Escape": keyboard.Key.esc,
@@ -96,6 +99,70 @@ def save_config(cfg: dict[str, Any], config_path: Optional[Path] = None) -> None
     path = config_path or (Path.home() / ".deskbeam" / "config.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+def hash_password(password: str) -> str:
+    """Hash password using scrypt with parameters matching server.js verifyPassword."""
+    salt = secrets.token_hex(16)
+    derived = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt.encode("utf-8"),
+        n=16384,
+        r=8,
+        p=1,
+        dklen=32,
+    ).hex()
+    return f"{salt}:{derived}"
+
+
+def add_trusted_user(cfg: dict[str, Any], username: str, password: str) -> str:
+    clean_user = username.strip().lower()
+    if not clean_user:
+        raise ValueError("Username cannot be empty.")
+    if not password:
+        raise ValueError("Password cannot be empty.")
+    trusted = cfg.setdefault("trustedUsers", {})
+    if clean_user not in trusted and len(trusted) >= MAX_TRUSTED_USERS:
+        raise ValueError(f"Maximum of {MAX_TRUSTED_USERS} trusted users reached. Remove a user first.")
+    trusted[clean_user] = hash_password(password)
+    return clean_user
+
+
+def remove_trusted_user(cfg: dict[str, Any], username: str) -> bool:
+    clean_user = username.strip().lower()
+    trusted = cfg.get("trustedUsers")
+    if isinstance(trusted, dict) and clean_user in trusted:
+        del trusted[clean_user]
+        return True
+    return False
+
+
+def interactive_setup_users(cfg: dict[str, Any], config_path: Optional[Path] = None) -> None:
+    trusted = cfg.setdefault("trustedUsers", {})
+    print(f"\n=== DeskBeam Trusted Users Setup (max {MAX_TRUSTED_USERS} users) ===")
+    if trusted:
+        print(f"Existing users ({len(trusted)}/{MAX_TRUSTED_USERS}): {', '.join(trusted.keys())}")
+    print("Users added here can connect seamlessly without a permission popup.")
+    print("Press Enter on an empty username to finish.\n")
+
+    while True:
+        current_count = len(trusted)
+        if current_count >= MAX_TRUSTED_USERS:
+            print(f"Reached maximum of {MAX_TRUSTED_USERS} trusted users.")
+            break
+        uname = input(f"Username ({current_count}/{MAX_TRUSTED_USERS} used): ").strip()
+        if not uname:
+            break
+        try:
+            pwd = getpass.getpass(f"Password for '{uname}': ")
+        except Exception:
+            pwd = input(f"Password for '{uname}': ")
+        if not pwd:
+            print("Password cannot be empty. Skipping.")
+            continue
+        saved = add_trusted_user(cfg, uname, pwd)
+        save_config(cfg, config_path)
+        print(f"Saved trusted user '{saved}' ({len(trusted)}/{MAX_TRUSTED_USERS}).\n")
 
 
 def build_binary_frame_packet(session_id: str, jpeg_bytes: bytes) -> bytes:
@@ -302,6 +369,8 @@ class DeskBeamHostAgent:
             print(f"Your Desk ID : {formatted}")
             print(f"Device Name  : {self.cfg['deviceName']}")
             print(f"Relay Server : {self.server_url}")
+            trusted = list((self.cfg.get("trustedUsers") or {}).keys())
+            print(f"Trusted Users: {', '.join(trusted) if trusted else 'none'} (max {MAX_TRUSTED_USERS})")
             print("Waiting for incoming connections…\n")
 
         elif mtype == "incoming-session":
@@ -330,9 +399,13 @@ class DeskBeamHostAgent:
             trusted_user = msg.get("trustedUser")
             if isinstance(trusted_user, dict) and trusted_user.get("username") and trusted_user.get("passwordHash"):
                 trusted = self.cfg.setdefault("trustedUsers", {})
-                trusted[trusted_user["username"]] = trusted_user["passwordHash"]
-                save_config(self.cfg)
-                print(f"[DeskBeam] Saved trusted user '{trusted_user['username']}' for future seamless access.")
+                uname = trusted_user["username"]
+                if uname in trusted or len(trusted) < MAX_TRUSTED_USERS:
+                    trusted[uname] = trusted_user["passwordHash"]
+                    save_config(self.cfg)
+                    print(f"[DeskBeam] Saved trusted user '{uname}' for future seamless access.")
+                else:
+                    print(f"[DeskBeam] Trusted user limit ({MAX_TRUSTED_USERS}) reached; '{uname}' not saved.")
             print(f"[DeskBeam] Session started with {msg.get('callerName')} ({msg.get('callerId')})")
             await self._start_stream(ws, self.active_session_id)
 
@@ -443,11 +516,49 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument("--password", default=os.environ.get("DESKBEAM_PASSWORD"), help="Optional unattended access password")
     parser.add_argument("--auto-accept", action="store_true", help="Automatically accept incoming connections (use with caution)")
     parser.add_argument("--name", default=None, help="Custom device name shown to callers")
+    parser.add_argument("--setup-users", action="store_true", help=f"Interactive setup to create up to {MAX_TRUSTED_USERS} seamless-access users")
+    parser.add_argument("--add-user", action="append", default=[], metavar="USER:PASS", help=f"Add/update a seamless-access user (max {MAX_TRUSTED_USERS})")
+    parser.add_argument("--remove-user", action="append", default=[], metavar="USER", help="Remove a seamless-access user")
+    parser.add_argument("--list-users", action="store_true", help="List configured seamless-access users and exit")
     return parser.parse_args(argv)
 
 
 def main() -> None:
     args = parse_args()
+    cfg = load_or_create_config()
+    cfg_changed = False
+
+    for uname in args.remove_user:
+        if remove_trusted_user(cfg, uname):
+            print(f"[DeskBeam] Removed trusted user '{uname.strip().lower()}'.")
+            cfg_changed = True
+        else:
+            print(f"[DeskBeam] Trusted user '{uname.strip().lower()}' not found.")
+
+    for pair in args.add_user:
+        if ":" not in pair:
+            print(f"[DeskBeam] Invalid --add-user format '{pair}'. Expected USER:PASS.", file=sys.stderr)
+            sys.exit(2)
+        uname, pwd = pair.split(":", 1)
+        try:
+            saved = add_trusted_user(cfg, uname, pwd)
+            print(f"[DeskBeam] Saved trusted user '{saved}'.")
+            cfg_changed = True
+        except ValueError as exc:
+            print(f"[DeskBeam] Error: {exc}", file=sys.stderr)
+            sys.exit(2)
+
+    if cfg_changed:
+        save_config(cfg)
+
+    if args.list_users:
+        trusted = list((cfg.get("trustedUsers") or {}).keys())
+        print(f"Trusted users ({len(trusted)}/{MAX_TRUSTED_USERS}): {', '.join(trusted) if trusted else 'none'}")
+        return
+
+    if args.setup_users:
+        interactive_setup_users(cfg)
+
     agent = DeskBeamHostAgent(
         server_url=args.server,
         monitor_index=args.monitor,

@@ -181,6 +181,7 @@ export function createDeskBeamServer(options = {}) {
       trustedCredentialsByDeskId.set(deskId, trustedCredentials);
     }
     if (msg.trustedUsers && typeof msg.trustedUsers === 'object') {
+      trustedCredentials.clear();
       for (const [uname, phash] of Object.entries(msg.trustedUsers)) {
         const cleanUname = String(uname).trim().toLowerCase();
         if (cleanUname && typeof phash === 'string' && phash.includes(':')) {
