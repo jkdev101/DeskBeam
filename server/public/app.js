@@ -304,9 +304,30 @@
     sendInput({ kind: 'mouse_scroll', dx: Math.round(-e.deltaX / 20), dy: Math.round(-e.deltaY / 20) });
   }, { passive: false });
 
-  // Hardware & virtual keyboard support
+  // Hardware & iPad on-screen virtual keyboard support
+  const SPECIAL_KEYS = new Set([
+    'Escape', 'Tab', 'Enter', 'Backspace', 'Delete',
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    'Home', 'End', 'PageUp', 'PageDown',
+    'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12',
+  ]);
+
   window.addEventListener('keydown', (e) => {
-    if (!activeSession || document.activeElement === els.targetIdInput) return;
+    if (!activeSession) return;
+    if (document.activeElement === els.targetIdInput || document.activeElement === els.passwordInput) return;
+
+    const inVirtualInput = document.activeElement === els.hiddenKeyboardInput;
+    const hasModifier = e.ctrlKey || e.altKey || e.metaKey || activeMods.ctrl || activeMods.alt || activeMods.meta;
+
+    // On iPad virtual keyboard, let normal/Unidentified keys flow through to beforeinput/input
+    if (inVirtualInput && !SPECIAL_KEYS.has(e.key) && !hasModifier) {
+      return;
+    }
+
+    if (e.key === 'Unidentified' || e.key === 'Process' || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') {
+      return;
+    }
+
     e.preventDefault();
     sendInput({
       kind: 'key_press',
@@ -320,10 +341,26 @@
     });
   });
 
+  els.hiddenKeyboardInput.addEventListener('beforeinput', (e) => {
+    if (!activeSession) return;
+    if (e.inputType === 'deleteContentBackward') {
+      e.preventDefault();
+      sendInput({ kind: 'key_press', key: 'Backspace', mods: { ...activeMods } });
+    } else if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') {
+      e.preventDefault();
+      sendInput({ kind: 'key_press', key: 'Enter', mods: { ...activeMods } });
+    }
+  });
+
   els.hiddenKeyboardInput.addEventListener('input', (e) => {
     const val = e.target.value;
     if (val) {
-      sendInput({ kind: 'text', text: val });
+      const hasMod = activeMods.ctrl || activeMods.alt || activeMods.meta;
+      if (hasMod && val.length === 1) {
+        sendInput({ kind: 'key_press', key: val, mods: { ...activeMods } });
+      } else {
+        sendInput({ kind: 'text', text: val });
+      }
       e.target.value = '';
     }
   });
@@ -390,7 +427,17 @@
   });
 
   els.keyboardToggleBtn.addEventListener('click', () => {
-    els.hiddenKeyboardInput.focus();
+    if (document.activeElement === els.hiddenKeyboardInput) {
+      els.hiddenKeyboardInput.blur();
+      els.keyboardToggleBtn.classList.remove('active');
+    } else {
+      els.hiddenKeyboardInput.focus({ preventScroll: true });
+      els.keyboardToggleBtn.classList.add('active');
+    }
+  });
+
+  els.hiddenKeyboardInput.addEventListener('blur', () => {
+    els.keyboardToggleBtn.classList.remove('active');
   });
 
   els.clipboardBtn.addEventListener('click', async () => {
