@@ -1,0 +1,18 @@
+{
+  "name": "deskbeam-server",
+  "version": "1.0.0",
+  "description": "AnyDesk-style signaling, pairing, and encrypted-ready WebSocket/WebRTC relay server for DeskBeam",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

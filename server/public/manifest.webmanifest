@@ -1,0 +1,9 @@
+{
+  "name": "DeskBeam Remote Desktop",
+  "short_name": "DeskBeam",
+  "description": "AnyDesk-style remote desktop client & iPad screen viewer",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e1117",
+  "theme_color": "#ef4444"
+}

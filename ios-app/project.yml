@@ -1,0 +1,66 @@
+name: DeskBeam
+options:
+  bundleIdPrefix: com.deskbeam
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    DEVELOPMENT_TEAM: ""
+    SUPPORTS_MACCATALYST: NO
+    TARGETED_DEVICE_FAMILY: "2"
+
+targets:
+  DeskBeam:
+    type: application
+    platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.deskbeam.ipad
+    sources:
+      - path: DeskBeamApp
+      - path: Shared
+    info:
+      path: DeskBeamApp/Info.plist
+      properties:
+        CFBundleDisplayName: DeskBeam
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: DeskBeam uses your local network to connect directly to nearby computers or your local relay server.
+    entitlements:
+      path: DeskBeamApp/DeskBeam.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.deskbeam.ipad
+    dependencies:
+      - target: DeskBeamBroadcastExtension
+        embed: true
+
+  DeskBeamBroadcastExtension:
+    type: app-extension
+    platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.deskbeam.ipad.broadcast
+    sources:
+      - path: DeskBeamBroadcastExtension
+      - path: Shared
+    info:
+      path: DeskBeamBroadcastExtension/Info.plist
+      properties:
+        CFBundleDisplayName: DeskBeam Screen Share
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    entitlements:
+      path: DeskBeamBroadcastExtension/DeskBeamBroadcastExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.deskbeam.ipad

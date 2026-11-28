@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>DeskBeam — Remote Desktop</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Home / Connect View -->
+    <main id="home-view" class="home-view">
+      <header class="top-bar">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <h1>DeskBeam</h1>
+          <span class="badge">Web &amp; iPad PWA</span>
+        </div>
+        <div id="connection-pill" class="pill pill-offline">Connecting…</div>
+      </header>
+
+      <section class="cards-grid">
+        <div class="card card-this-desk">
+          <div class="card-label">This Device's Desk ID</div>
+          <div class="desk-id-row">
+            <span id="my-desk-id" class="desk-id">--- --- ---</span>
+            <button id="copy-id-btn" class="btn btn-ghost" type="button">Copy</button>
+          </div>
+          <p class="muted">
+            Share this 9-digit ID or use the native iPadOS app's ReplayKit Broadcast button to stream your iPad screen.
+          </p>
+        </div>
+
+        <div class="card card-connect">
+          <div class="card-label">Connect to Remote Desk</div>
+          <form id="connect-form" class="connect-form">
+            <input
+              id="target-id-input"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="Enter 9-digit Remote ID (e.g. 482 910 374)"
+              required
+            />
+            <input
+              id="password-input"
+              type="password"
+              placeholder="Unattended password (optional)"
+            />
+            <button id="connect-btn" class="btn btn-primary" type="submit">Connect</button>
+          </form>
+          <div id="status-banner" class="status-banner hidden"></div>
+        </div>
+      </section>
+
+      <section class="recent-section">
+        <div class="section-header">
+          <h2>Recent &amp; Saved Desks</h2>
+          <button id="clear-recent-btn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+        </div>
+        <div id="recent-list" class="recent-grid"></div>
+      </section>
+    </main>
+
+    <!-- Active Remote Session View -->
+    <section id="session-view" class="session-view hidden">
+      <header class="session-toolbar">
+        <div class="session-meta">
+          <strong id="remote-title">Remote Device</strong>
+          <span id="session-mode-badge" class="badge">Control</span>
+          <span id="fps-counter" class="muted">0 fps</span>
+        </div>
+        <div class="toolbar-actions">
+          <button id="input-mode-btn" class="btn btn-ghost btn-sm" type="button" title="Toggle Direct Touch vs Trackpad">
+            Touch: Direct
+          </button>
+          <button id="quality-btn" class="btn btn-ghost btn-sm" type="button">Quality: Balanced</button>
+          <button id="keyboard-toggle-btn" class="btn btn-ghost btn-sm" type="button">Keyboard</button>
+          <button id="clipboard-btn" class="btn btn-ghost btn-sm" type="button">Clipboard</button>
+          <button id="disconnect-btn" class="btn btn-danger btn-sm" type="button">Disconnect</button>
+        </div>
+      </header>
+
+      <div id="canvas-stage" class="canvas-stage">
+        <canvas id="remote-canvas"></canvas>
+        <div id="remote-cursor" class="remote-cursor hidden"></div>
+        <div id="laser-dot" class="laser-dot hidden"></div>
+        <input id="hidden-keyboard-input" class="hidden-keyboard-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+      </div>
+
+      <footer class="special-keys-bar">
+        <button class="key-btn" data-key="Escape">Esc</button>
+        <button class="key-btn" data-key="Tab">Tab</button>
+        <button class="key-btn mod-btn" data-mod="ctrl">Ctrl</button>
+        <button class="key-btn mod-btn" data-mod="alt">Alt</button>
+        <button class="key-btn mod-btn" data-mod="meta">Cmd/Win</button>
+        <button class="key-btn" data-key="Backspace">Bksp</button>
+        <button class="key-btn" data-key="Enter">Enter</button>
+        <button class="key-btn" data-key="ArrowLeft">←</button>
+        <button class="key-btn" data-key="ArrowUp">↑</button>
+        <button class="key-btn" data-key="ArrowDown">↓</button>
+        <button class="key-btn" data-key="ArrowRight">→</button>
+        <button class="key-btn" data-combo="ctrl+alt+delete">Ctrl+Alt+Del</button>
+      </footer>
+    </section>
+
+    <!-- Incoming Session Modal -->
+    <div id="incoming-modal" class="modal-backdrop hidden">
+      <div class="modal">
+        <h3>Incoming Connection Request</h3>
+        <p id="incoming-summary">Device wants to view your screen.</p>
+        <div class="modal-actions">
+          <button id="reject-btn" class="btn btn-ghost" type="button">Reject</button>
+          <button id="accept-btn" class="btn btn-primary" type="button">Accept</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

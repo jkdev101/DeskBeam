@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+server/node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+*.xcodeproj/
+*.xcworkspace/
+build/
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Config (contains secrets)
+.deskbeam/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Desktop.ini
