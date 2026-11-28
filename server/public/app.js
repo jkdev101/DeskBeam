@@ -245,8 +245,26 @@
 
   function canvasNormalizedCoords(clientX, clientY) {
     const rect = els.canvas.getBoundingClientRect();
-    const x = Math.min(1, Math.max(0, (clientX - rect.left) / (rect.width || 1)));
-    const y = Math.min(1, Math.max(0, (clientY - rect.top) / (rect.height || 1)));
+    const cw = els.canvas.width || rect.width || 1;
+    const ch = els.canvas.height || rect.height || 1;
+    const imgAspect = cw / ch;
+    const boxAspect = (rect.width || 1) / (rect.height || 1);
+
+    let drawW = rect.width;
+    let drawH = rect.height;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    if (imgAspect > boxAspect) {
+      drawH = rect.width / imgAspect;
+      offsetY = (rect.height - drawH) / 2;
+    } else {
+      drawW = rect.height * imgAspect;
+      offsetX = (rect.width - drawW) / 2;
+    }
+
+    const x = Math.min(1, Math.max(0, (clientX - rect.left - offsetX) / (drawW || 1)));
+    const y = Math.min(1, Math.max(0, (clientY - rect.top - offsetY) / (drawH || 1)));
     return { x, y };
   }
 
